@@ -57,6 +57,9 @@ def run(out, sweep, threads, reps, t, graphs):
             pols = dict(POLICIES)
             if (g, p) in best:
                 pols["fixed_best"] = ["-tau_policy", "fixed", "-tau", str(best[(g, p)])]
+            sel = os.environ.get("POLICIES")  # e.g. POLICIES=fixed512,fixed_best,growth
+            if sel:
+                pols = {k: v for k, v in pols.items() if k in sel.split(",")}
             for rep in range(reps):
                 for name, args in pols.items():
                     cmd = ["taskset", "-c", f"0-{p - 1}", f"{ROOT}/src/scc", gpath,
