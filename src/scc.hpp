@@ -155,9 +155,14 @@ int SCC::multi_search(sequence<size_t>& labels,
   sequence<NodeId>& E = forward ? graph.E : graph.in_E;
 
   size_t round = 0;
-  size_t queue_size = tau;
   int sub_round = 0;
+  TauController ctl;
   while (sub_n_front > 0) {
+    // tau is chosen per sub-round (was fixed before the loop).
+    const size_t queue_size = ctl.get(sub_n_front);
+    const size_t deg_thr = deg_threshold(queue_size);
+    const size_t front_before = sub_n_front;
+    const double t0 = tau_cfg.log ? tau_now() : 0;
     sub_round++;
     time_stamp_update();
     round++;
@@ -174,7 +179,7 @@ int SCC::multi_search(sequence<size_t>& labels,
           NodeId node = substep_front[i];
           EdgeId degree = offset[node + 1] - offset[node];
           EdgeId edge_map_cnt = 0;
-          if (local && (degree < queue_size) && (edge_map_cnt < queue_size)) {
+          if (local && (degree < deg_thr) && (edge_map_cnt < queue_size)) {
             NodeId Q[queue_size];
             int head = 0, tail = 0;
             Q[tail] = node;
@@ -182,7 +187,7 @@ int SCC::multi_search(sequence<size_t>& labels,
             while (head < tail && (edge_map_cnt < queue_size)) {
               NodeId u = Q[head];
               EdgeId deg = offset[u + 1] - offset[u];
-              if (deg >= queue_size) {
+              if (deg >= deg_thr) {
                 break;
               }
               head++;
@@ -246,6 +251,8 @@ int SCC::multi_search(sequence<size_t>& labels,
     sub_n_front = bag.pack(make_slice(substep_front), make_slice(bag_stamp),
                            current_stamp);
     table.update_nelms();
+    if (tau_cfg.log) tau_stats.add(MULTI, front_before, queue_size, tau_now() - t0);
+    ctl.update(front_before, sub_n_front);
 #if defined(DEBUG)
     cout << "table.ne = " << table.ne << endl;
 #endif

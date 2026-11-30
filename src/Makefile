@@ -47,13 +47,13 @@ all: Connectivity scc scc_serial scc_round LeList
 Connectivity: Connectivity.h Connectivity.cpp ldd.hpp union_find_rules.h $(COMMON)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(INCLUDE_PATH) Connectivity.cpp -o Connectivity
 
-scc: scc.hpp scc.cpp bfs.hpp reach.hpp $(COMMON)
+scc: scc.hpp scc.cpp bfs.hpp reach.hpp tau_policy.hpp verify.hpp $(COMMON)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(INCLUDE_PATH) scc.cpp -o scc
 
-scc_round: scc.hpp scc.cpp bfs.hpp reach.hpp $(COMMON)
+scc_round: scc.hpp scc.cpp bfs.hpp reach.hpp tau_policy.hpp verify.hpp $(COMMON)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -DROUND $(INCLUDE_PATH) scc.cpp -o scc_round
 
-scc_serial: scc.hpp scc.cpp bfs.hpp reach.hpp $(COMMON)
+scc_serial: scc.hpp scc.cpp bfs.hpp reach.hpp tau_policy.hpp verify.hpp $(COMMON)
 	$(CC) $(CPPFLAGS) -DPARLAY_SEQUENTIAL $(INCLUDE_PATH) scc.cpp -o scc_serial
 
 LeList: LeList.hpp LeList.cpp resizable_table.h $(COMMON)

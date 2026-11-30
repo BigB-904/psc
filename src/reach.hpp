@@ -12,11 +12,12 @@
 #include "get_time.hpp"
 #include "graph.hpp"
 #include "hash_bag.h"
+#include "tau_policy.hpp"
 #include "utilities.h"
 
 using namespace std;
 
-size_t tau;
+size_t tau;  // value of -tau; the per-round value comes from choose_tau()
 
 class REACH {
  private:
@@ -29,6 +30,8 @@ class REACH {
   size_t n_front;
   size_t threshold;
   size_t n;
+  size_t last_tau = 0;  // tau used by the most recent sparse round
+  TauController ctl;    // per-search tau state (adaptive policies)
   size_t sparse_update(sequence<bool>& dst, bool local);
   size_t dense_update(sequence<bool>& dst);
   void front_sparse2dense();
@@ -112,9 +115,12 @@ bool REACH::judge() {
 }
 
 size_t REACH::sparse_update(sequence<bool>& dst, bool local) {
+  // Original (unused) idea by the authors, now -tau_policy authors:
   // size_t queue_front = ceil(per_core * num_workers() / n_front);
   // size_t queue_size = min(queue_front, tau);
-  size_t queue_size = tau;
+  size_t queue_size = ctl.get(n_front);
+  const size_t deg_thr = deg_threshold(queue_size);
+  last_tau = queue_size;
   parallel_for(
       0, n_front,
       [&](size_t i) {
@@ -122,7 +128,7 @@ size_t REACH::sparse_update(sequence<bool>& dst, bool local) {
         size_t edge_explored_cnt = 0;
         size_t deg_f = graph.offset[node + 1] - graph.offset[node];
         // size_t block_size = 2048;
-        if (local && (deg_f < queue_size) && (deg_f > 0) &&
+        if (local && (deg_f < deg_thr) && (deg_f > 0) &&
             (edge_explored_cnt < queue_size)) {
           NodeId local_queue[queue_size];
           size_t head = 0, tail = 0;
@@ -130,7 +136,7 @@ size_t REACH::sparse_update(sequence<bool>& dst, bool local) {
           while (head < tail && tail < queue_size) {
             NodeId u = local_queue[head++];
             size_t deg_u = graph.offset[u + 1] - graph.offset[u];
-            if (deg_u > queue_size) {
+            if (deg_u > deg_thr) {
               bag.insert(u);
               break;
             } else {
@@ -213,6 +219,7 @@ int REACH::reach(NodeId source, sequence<bool>& dst, bool local) {
   sparse_pre = true;       // whether previous round is sparse
   bool sparse_now = true;  // whether should use sparse in this round
   num_round = 0;
+  ctl = TauController();
   while (n_front > 0) {
     num_round++;
 #if defined(DEBUG)
@@ -230,10 +237,16 @@ int REACH::reach(NodeId source, sequence<bool>& dst, bool local) {
       cout << "dense" << endl;
     cout << "judge time " << judge_timer.stop() << endl;
 #endif
+    const size_t front_before = n_front;
+    const double t0 = tau_cfg.log ? tau_now() : 0;
     if (sparse_now)
       n_front = sparse_update(dst, local);
     else
       n_front = dense_update(dst);
+    if (tau_cfg.log)
+      tau_stats.add(sparse_now ? SINGLE_SPARSE : SINGLE_DENSE, front_before,
+                    sparse_now ? last_tau : 0, tau_now() - t0);
+    ctl.update(front_before, n_front);
     sparse_pre = sparse_now;
 #if defined(DEBUG)
     cout << "cost " << t.get_total() << endl;

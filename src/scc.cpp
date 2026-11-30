@@ -5,6 +5,7 @@
 
 #include "get_time.hpp"
 #include "parseCommandLine.hpp"
+#include "verify.hpp"
 
 using namespace std;
 
@@ -44,7 +45,29 @@ int main(int argc, char** argv) {
   bool local_scc = P.getOption("-local_scc");
   _min_bag_size_ = P.getOptionInt("-lambda", 1 << 10);
   tau = P.getOptionInt("-tau", 512);
+  tau_cfg.tau = tau;
+  if (!parse_tau_policy(P.getOptionValue("-tau_policy"), tau_cfg.policy)) {
+    cout << "unknown -tau_policy (use fixed | authors | parallel | growth)" << endl;
+    return 1;
+  }
+  tau_cfg.tau_min = P.getOptionInt("-tau_min", (long)tau_cfg.tau_min);
+  tau_cfg.tau_max = P.getOptionInt("-tau_max", (long)tau_cfg.tau_max);
+  tau_cfg.work = P.getOptionDouble("-tau_work", tau_cfg.work);
+  tau_cfg.growth = P.getOptionDouble("-tau_growth", tau_cfg.growth);
+  tau_cfg.deg = P.getOptionInt("-tau_deg", (long)tau_cfg.deg);
+  tau_cfg.log = P.getOption("-tau_log");
+  if (tau_cfg.tau < 1 || tau_cfg.tau > TAU_HARD_MAX || tau_cfg.tau_min < 1 ||
+      tau_cfg.tau_min > tau_cfg.tau_max || tau_cfg.tau_max > TAU_HARD_MAX) {
+    cout << "invalid tau settings: need 1 <= tau, tau_min <= tau_max <= "
+         << TAU_HARD_MAX << endl;
+    return 1;
+  }
   cout << "tau " << tau  << endl;
+  cout << "tau_policy " << tau_policy_name(tau_cfg.policy) << " tau_min "
+       << tau_cfg.tau_min << " tau_max " << tau_cfg.tau_max << " tau_work "
+       << tau_cfg.work << " tau_growth " << tau_cfg.growth << " tau_deg "
+       << tau_cfg.deg << " workers "
+       << parlay::num_workers() << endl;
   t1.stop();
   cout << "input graph: " << fileName << endl;
   cout << "number of vertices: " << graph.n << ", number of edges: " << graph.m << endl;
@@ -58,6 +81,7 @@ int main(int argc, char** argv) {
   SCC_P.scc(label, beta, local_reach, local_scc);
 
   SCC_P.timer_reset();
+  tau_stats.reset();  // drop the warm-up run
   double scc_cost;
   for (int i = 0; i < repeat; i++) {
     t.start();
@@ -67,7 +91,9 @@ int main(int argc, char** argv) {
   }
   cout << "average cost " << t.get_total() / repeat << endl;
   SCC_P.breakdown_report(repeat);
+  if (tau_cfg.log) tau_stats.report(repeat);
   if (P.getOption("-status")) SCC_status(label, graph.n);
+  if (P.getOption("-verify") && !verify_scc(graph, label)) return 2;
 
   return 0;
 }
