@@ -30,7 +30,7 @@ On graphs with a large diameter, such as k-NN and lattice graphs, plain parallel
 | Phase | Description | Status |
 |---|---|---|
 | 1 | Baseline: build, correctness checks against Tarjan, τ sweep (paper Exp. 4) | τ sweep done on 5 graphs; round counts and more graphs next |
-| 2 | Adaptive τ policies (`-tau_policy`) | planned |
+| 2 | Adaptive τ policies (`-tau_policy`) | 4 policies implemented and verified; first results on 4 cores; many-core runs next |
 | 3 | OpenMP port | planned |
 | 4 | MPI (distributed) version | planned |
 | 5 | OpenCL (GPU) version | planned |
@@ -117,8 +117,45 @@ Observations:
 
 - **No single τ is best everywhere.** The k-NN graphs want a very large τ (2^15–2^17), while the social graph LJ wants a small one (2^4–2^9).
 - **The best τ depends on the thread count.** On the lattice graphs it drops from 2^15–2^16 at 1 thread to 2^9–2^11 at 4 threads, which matches the paper's explanation (load balance matters more as P grows).
-- **The fixed τ = 512 is on average 1.20× slower (geometric mean) than the best τ for each case**, and up to 1.69× slower. This is the headroom an adaptive τ can recover. It is an upper bound: picking the minimum of 18 noisy measurements favours the oracle, so the gaps will be re-measured with more repeats.
+- **In this sweep, the fixed τ = 512 is on average 1.20× slower (geometric mean) than the best τ for each case**, and up to 1.69× slower. This overstates the headroom: the sweep had only 3 repeats on a noisy machine, and picking the minimum of 18 noisy values favours the oracle. The interleaved re-measurement below gives the real gap: 1.13× at 4 threads and 1.04× at 1 thread.
 - **VGC matters most on large-diameter graphs:** on SQR with 4 threads, τ = 1 (almost no local search) is 4.7× slower than the best τ.
+
+## Adaptive τ (Phase 2)
+
+τ is now chosen at the start of every round of every reachability search, by a policy:
+
+| Policy | Rule | Idea |
+|---|---|---|
+| `fixed` | τ_r = τ (default 512) | the paper |
+| `authors` | τ_r = min(⌈W·P / n_front⌉, τ) | the idea left commented out in the original `reach.hpp` |
+| `parallel` | τ_r = clamp(⌈W·P / n_front⌉, τ_min, τ_max) | the paper's suggested signals: frontier size and P |
+| `growth` | start at τ; after each round, double τ if n_front grew by at most G× (default 2), else halve it; clamp to [τ_min, τ_max] | **new in this project**: feedback on the frontier growth rate |
+
+New options for `src/scc`:
+
+| Option | Meaning |
+|---|---|
+| `-tau_policy fixed\|authors\|parallel\|growth` | how τ is chosen (default `fixed`) |
+| `-tau_min`, `-tau_max` | bounds for adaptive τ (default 16 and 2^17) |
+| `-tau_work W` | target edges per worker per round for `authors`/`parallel` (default 16384) |
+| `-tau_growth G` | growth threshold for `growth` (default 2) |
+| `-tau_deg D` | separate degree threshold for local search (default: same as τ, as in the original code) |
+| `-tau_log` | per-round statistics by frontier size: rounds, time, average τ |
+| `-verify` | checks the result against a sequential Kosaraju (identical partition) |
+
+All policies give the same SCCs as Kosaraju on all five graphs.
+
+**Results** (i5-7500, 4 cores; interleaved protocol, median of 12 runs; [`bench/results/policies_node1.summary.md`](bench/results/policies_node1.summary.md)).
+Geometric mean of run time relative to τ = 512 (lower is better):
+
+| Threads | fixed 512 | best fixed τ (oracle) | authors | parallel | **growth** |
+|---|---|---|---|---|---|
+| 1 | 1.000 | 0.961 | 1.417 | 1.271 | **0.991** |
+| 4 | 1.000 | 0.885 | 1.247 | 1.223 | **0.914** |
+
+- **`growth` is 8.6% faster than τ = 512 at 4 threads**, with no per-graph tuning. That recovers about 75% of the gain of the per-graph oracle τ. It is up to 19% faster (HH5) and never more than 4% slower (within noise).
+- **Frontier size alone is a misleading signal.** `authors` and `parallel` are 22–42% slower. On lattices the frontier is wide (thousands of vertices), so these policies shrink τ, but the search is still thousands of rounds long, so every round's fixed cost (about 1–2 ms here) adds up. `-tau_log` shows 5× more rounds on SQR.
+- **The gap grows with the thread count** (oracle gap 4% at 1 thread, 13% at 4 threads), as the paper predicts. Many-core runs are needed to measure the effect at scale.
 
 ## Benchmarking rules
 
