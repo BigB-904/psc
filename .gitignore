@@ -8,3 +8,7 @@
 *.bin
 data/dir/*.bin
 data/sym/*.bin
+
+# local additions
+__pycache__/
+bench/results/*.log
