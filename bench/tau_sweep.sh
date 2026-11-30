@@ -6,7 +6,7 @@ set -u
 cd "$(dirname "$0")/.."
 OUT=$1; THREADS=$2; T=$3; shift 3
 TAUS=$(for i in $(seq 0 17); do echo $((1 << i)); done)
-HOST=$(hostname); COMMIT=$(git rev-parse --short HEAD)
+HOST=$(hostname); COMMIT=$(git log -1 --format=%h -- src)  # version of the algorithm code only
 mkdir -p "$(dirname "$OUT")"
 if [ ! -s "$OUT" ]; then
   echo "host,commit,graph,n,m,threads,tau,rep,seconds" > "$OUT"

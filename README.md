@@ -29,7 +29,7 @@ On graphs with a large diameter, such as k-NN and lattice graphs, plain parallel
 
 | Phase | Description | Status |
 |---|---|---|
-| 1 | Baseline: build, correctness checks against Tarjan, τ sweep (paper Exp. 4) | in progress |
+| 1 | Baseline: build, correctness checks against Tarjan, τ sweep (paper Exp. 4) | τ sweep done on 5 graphs; round counts and more graphs next |
 | 2 | Adaptive τ policies (`-tau_policy`) | planned |
 | 3 | OpenMP port | planned |
 | 4 | MPI (distributed) version | planned |
@@ -99,6 +99,26 @@ The SCC count and largest SCC size match Tarjan's on every graph.
 
 With only 4 cores, the parallel algorithm beats Tarjan only on the low-diameter social graph (LJ).
 This matches the paper: the algorithm does more total work than Tarjan and needs many cores to pay it back. Final benchmarks will run on a machine with more cores.
+
+### τ sweep (paper Exp. 4)
+
+τ = 2^0 … 2^17 at 1, 2 and 4 threads on the same machine, median of 3 runs.
+Full data: [`bench/results/tau_sweep_node1.csv`](bench/results/tau_sweep_node1.csv); summary: [`bench/results/tau_sweep_node1.summary.md`](bench/results/tau_sweep_node1.summary.md).
+
+| Graph | Type | Best τ at 1 / 2 / 4 threads | Slowdown of τ = 512 vs best τ (1 / 2 / 4 threads) |
+|---|---|---|---|
+| HH5 | k-NN | 2^17 / 2^16 / 2^16 | 1.28× / 1.20× / 1.17× |
+| CH5 | k-NN | 2^17 / 2^16 / 2^15 | 1.18× / 1.47× / 1.24× |
+| LJ | social | 2^4 / 2^5 / 2^9 | 1.23× / 1.08× / 1.00× |
+| SQR | lattice | 2^16 / 2^15 / 2^11 | 1.69× / 1.21× / 1.04× |
+| REC | lattice | 2^15 / 2^11 / 2^9 | 1.30× / 1.09× / 1.00× |
+
+Observations:
+
+- **No single τ is best everywhere.** The k-NN graphs want a very large τ (2^15–2^17), while the social graph LJ wants a small one (2^4–2^9).
+- **The best τ depends on the thread count.** On the lattice graphs it drops from 2^15–2^16 at 1 thread to 2^9–2^11 at 4 threads, which matches the paper's explanation (load balance matters more as P grows).
+- **The fixed τ = 512 is on average 1.20× slower (geometric mean) than the best τ for each case**, and up to 1.69× slower. This is the headroom an adaptive τ can recover. It is an upper bound: picking the minimum of 18 noisy measurements favours the oracle, so the gaps will be re-measured with more repeats.
+- **VGC matters most on large-diameter graphs:** on SQR with 4 threads, τ = 1 (almost no local search) is 4.7× slower than the best τ.
 
 ## Benchmarking rules
 
